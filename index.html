@@ -7,7 +7,8 @@
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body {
-    background: #000;
+    background: #000 url('https://raw.githubusercontent.com/carlyreviewingbooks-lgtm/tobie-tortoise-dash/main/background.jpg') no-repeat center center fixed;
+    background-size: cover;
     font-family: system-ui, sans-serif;
     overflow: hidden;
     height: 100vh;
@@ -79,9 +80,7 @@ const titleEl = document.getElementById('title');
 const messageEl = document.getElementById('message');
 const startBtn = document.getElementById('startBtn');
 
-// Full raw URLs so they always load
-const BACKGROUND_IMAGE_URL = 'https://raw.githubusercontent.com/carlyreviewingbooks-lgtm/tobie-tortoise-dash/main/background.jpg';
-const MUSIC_URL            = 'https://raw.githubusercontent.com/carlyreviewingbooks-lgtm/tobie-tortoise-dash/main/audio.mp3';
+const MUSIC_URL = 'https://raw.githubusercontent.com/carlyreviewingbooks-lgtm/tobie-tortoise-dash/main/audio.mp3';
 
 const TORTOISE_SIZE = 60;
 const DAISY_SIZE = 40;
@@ -104,10 +103,6 @@ let spinUntil = 0;
 let lastFrame = 0;
 let levelUpMessage = '';
 let levelUpMessageUntil = 0;
-
-const bgImage = new Image();
-bgImage.crossOrigin = 'anonymous';
-bgImage.src = BACKGROUND_IMAGE_URL;
 
 let music = null;
 if (MUSIC_URL) {
@@ -178,7 +173,7 @@ function spawn(type) {
     w: size,
     h: size,
     emoji,
-    speed: baseSpeed + Math.random() * 1.5
+    speed: baseSpeed + Math.random() * 1.2
   });
 }
 
@@ -194,7 +189,8 @@ function levelUp() {
   }
   level++;
   daisiesCollected = 0;
-  baseSpeed += 1.2;
+  // Smaller speed boost on level up (especially noticeable on level 3)
+  baseSpeed += (level === 3 ? 0.6 : 0.9);
   objects = [];
   levelUpMessage = `Level ${level}!`;
   levelUpMessageUntil = performance.now() + 1800;
@@ -224,7 +220,7 @@ function startGame() {
   level = 1;
   daisiesCollected = 0;
   lives = MAX_LIVES;
-  baseSpeed = 2.2;
+  baseSpeed = 2.0;
   objects = [];
   startTime = performance.now();
   lastSpeedIncrease = 0;
@@ -250,17 +246,17 @@ function gameLoop(now) {
   elapsed = (now - startTime) / 1000;
 
   if (elapsed - lastSpeedIncrease >= 30) {
-    baseSpeed += 0.7;
+    baseSpeed += 0.5;
     lastSpeedIncrease = elapsed;
   }
 
   updateKeyboard();
 
-  const spawnRate = Math.max(400, 900 - level * 150);
+  const spawnRate = Math.max(450, 950 - level * 120);
   if (now - lastSpawn > spawnRate) {
     spawn('daisy');
-    if (level >= 2 && Math.random() < 0.45) spawn('car');
-    if (level >= 3 && Math.random() < 0.12) spawn('lettuce');
+    if (level >= 2 && Math.random() < 0.4) spawn('car');
+    if (level >= 3 && Math.random() < 0.1) spawn('lettuce');
     lastSpawn = now;
   }
 
@@ -268,7 +264,8 @@ function gameLoop(now) {
     const obj = objects[i];
     if (!obj) continue;
 
-    obj.y += obj.speed * (1 + level * 0.15);
+    // Gentler level speed multiplier
+    obj.y += obj.speed * (1 + level * 0.08);
 
     if (collides(tortoise, obj)) {
       if (obj.type === 'daisy') {
@@ -276,7 +273,7 @@ function gameLoop(now) {
         objects.splice(i, 1);
         if (daisiesCollected >= TARGET_DAISIES) {
           levelUp();
-          break;   // stop the loop so we don't crash
+          break;
         }
         continue;
       } else if (obj.type === 'car') {
@@ -305,15 +302,12 @@ function gameLoop(now) {
     tortoise.angle *= 0.9;
   }
 
-  if (bgImage.complete && bgImage.naturalWidth) {
-    ctx.drawImage(bgImage, 0, 0, canvas.width, canvas.height);
-  } else {
-    const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
-    grad.addColorStop(0, '#87CEEB');
-    grad.addColorStop(1, '#98FB98');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-  }
+  // Original gradient inside the game window
+  const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+  grad.addColorStop(0, '#87CEEB');
+  grad.addColorStop(1, '#98FB98');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
 
   ctx.strokeStyle = 'rgba(46,139,87,0.4)';
   ctx.lineWidth = 3;
