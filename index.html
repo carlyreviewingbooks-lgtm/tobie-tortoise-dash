@@ -79,7 +79,7 @@ const titleEl = document.getElementById('title');
 const messageEl = document.getElementById('message');
 const startBtn = document.getElementById('startBtn');
 
-const BACKGROUND_IMAGE_URL = 'background.jpeg';
+const BACKGROUND_IMAGE_URL = 'background.jpg';   // ← fixed
 const MUSIC_URL            = 'audio.mp3';
 
 const TORTOISE_SIZE = 60;
@@ -262,8 +262,11 @@ function gameLoop(now) {
     lastSpawn = now;
   }
 
+  // Fixed loop – break immediately after a level-up so we don't touch a cleared array
   for (let i = objects.length - 1; i >= 0; i--) {
     const obj = objects[i];
+    if (!obj) continue;
+
     obj.y += obj.speed * (1 + level * 0.15);
 
     if (collides(tortoise, obj)) {
@@ -272,6 +275,7 @@ function gameLoop(now) {
         objects.splice(i, 1);
         if (daisiesCollected >= TARGET_DAISIES) {
           levelUp();
+          break;          // ← important: stop the loop after clearing objects
         }
         continue;
       } else if (obj.type === 'car') {
