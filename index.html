@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Tortoise Daisy Catcher</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #000;
+    font-family: system-ui, sans-serif;
+    overflow: hidden;
+    height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+  canvas {
+    border: 4px solid #2E8B57;
+    border-radius: 12px;
+    touch-action: none;
+    max-width: 100vw;
+    max-height: 100vh;
+  }
+  #ui {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    color: white;
+    font-size: 16px;
+    font-weight: bold;
+    text-shadow: 1px 1px 3px #000;
+    line-height: 1.4;
+    pointer-events: none;
+    z-index: 10;
+  }
+  #overlay {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    background: rgba(0,0,0,0.75);
+    color: white;
+    padding: 24px 32px;
+    border-radius: 16px;
+    text-align: center;
+    z-index: 20;
+    min-width: 280px;
+  }
+  #overlay h2 { margin-bottom: 12px; font-size: 28px; }
+  #overlay p { margin-bottom: 16px; font-size: 18px; }
+  button {
+    font-size: 18px;
+    padding: 10px 24px;
+    background: #4CAF50;
+    color: white;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+  button:hover { background: #45a049; }
+</style>
+</head>
+<body>
+<canvas id="gameCanvas"></canvas>
+<div id="ui"></div>
+<div id="overlay">
+  <h2 id="title">Tortoise Daisy Catcher</h2>
+  <p id="message">Catch 20 daisies to advance!<br>Daisies get faster every 30s.<br>Dodge cars later. Eat lettuce for a smile + spin!</p>
+  <button id="startBtn">Start Game</button>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const ui = document.getElementById('ui');
+const overlay = document.getElementById('overlay');
+const titleEl = document.getElementById('title');
+const messageEl = document.getElementById('message');
+const startBtn = document.getElementById('startBtn');
+
+// ======================
+// Asset paths
+// ======================
+const BACKGROUND_IMAGE_URL = 'background.jpeg';   // your uploaded image
+const MUSIC_URL            = 'audio.mp3';         // your uploaded audio
+
+// Game constants
+const TORTOISE_SIZE = 60;
+const DAISY_SIZE = 40;
+const CAR_SIZE = 50;
+const LETTUCE_SIZE = 40;
+const TARGET_DAISIES = 20;
+const MAX_LIVES = 3;
+
+// Game state
+let gameRunning = false;
+let level = 1;
+let daisiesCollected = 0;
+let lives = MAX_LIVES;
+let startTime = 0;
+let elapsed = 0;
+let lastSpeedIncrease = 0;
+let baseSpeed = 2;
+let objects = [];
+let lastSpawn = 0;
+let spinUntil = 0;
+let lastFrame = 0;
+
+// Background image
+const bgImage = new Image();
+bgImage.src = BACKGROUND_IMAGE_URL;
+
+// Music
+let music = null;
+if (MUSIC_URL) {
+  music = new Audio(MUSIC_URL);
+  music.loop = true;
+  music.volume = 0.4;
+}
+
+// Tortoise
+const tortoise = {
+  x: 0,
+  y: 0,
+  w: TORTOISE_SIZE,
+  h: TORTOISE_SIZE,
+  angle: 0
+};
+
+function resize() {
+  const isPortrait = window.innerHeight > window.innerWidth;
+  const maxW = isPortrait ? Math.min(window.innerWidth, 500) : Math.min(window.innerWidth * 0.55, 480);
+  const maxH = window.innerHeight - 20;
+  canvas.width = maxW;
+  canvas.height = maxH;
+  tortoise.x = canvas.width / 2 - tortoise.w / 2;
+  tortoise.y = canvas.height - tortoise.h - 20;
+}
+window.addEventListener('resize', resize);
+resize();
+
+// Input
+function setTortoisePos(clientX, clientY) {
+  const rect = canvas.getBoundingClientRect();
+  const x = clientX - rect.left - tortoise.w / 2;
+  const y = clientY - rect.top - tortoise.h / 2;
+  tortoise.x = Math.max(0, Math.min(canvas.width - tortoise.w, x));
+  tortoise.y = Math.max(0, Math.min(canvas.height - tortoise.h, y));
+}
+
+canvas.addEventListener('mousemove', e => {
+  if (gameRunning) setTortoisePos(e.clientX, e.clientY);
+});
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  if (gameRunning && e.touches.length) {
+    setTortoisePos(e.touches[0].clientX, e.touches[0].clientY);
+  }
+}, { passive: false });
+
+const keys = {};
+window.addEventListener('keydown', e => keys[e.key] = true);
+window.addEventListener('keyup', e => keys[e.key] = false);
+
+function updateKeyboard() {
+  const speed = 8;
+  if (keys['ArrowLeft'] || keys['a']) tortoise.x -= speed;
+  if (keys['ArrowRight'] || keys['d']) tortoise.x += speed;
+  if (keys['ArrowUp'] || keys['w']) tortoise.y -= speed;
+  if (keys['ArrowDown'] || keys['s']) tortoise.y += speed;
+  tortoise.x = Math.max(0, Math.min(canvas.width - tortoise.w, tortoise.x));
+  tortoise.y = Math.max(0, Math.min(canvas.height - tortoise.h, tortoise.y));
+}
+
+// Spawning
+function spawn(type) {
+  const size = type === 'daisy' ? DAISY_SIZE : type === 'car' ? CAR_SIZE : LETTUCE_SIZE;
+  const emoji = type === 'daisy' ? '🌼' : type === 'car' ? '🚗' : '🥬';
+  objects.push({
+    type,
+    x: Math.random() * (canvas.width - size),
+    y: -size,
+    w: size,
+    h: size,
+    emoji,
+    speed: baseSpeed + Math.random() * 1.5
+  });
+}
+
+function collides(a, b) {
+  return a.x < b.x + b.w && a.x + a.w > b.x &&
+         a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+function levelUp() {
+  if (level === 3 && daisiesCollected >= TARGET_DAISIES) {
+    winGame();
+    return;
+  }
+  level++;
+  daisiesCollected = 0;
+  baseSpeed += 1.2;
+  objects = [];
+}
+
+function winGame() {
+  gameRunning = false;
+  if (music) music.pause();
+  const time = ((performance.now() - startTime) / 1000).toFixed(1);
+  titleEl.textContent = 'You Win! 🎉';
+  messageEl.innerHTML = `Completed all levels in<br><strong>${time} seconds</strong><br><br>Try to beat your time!`;
+  overlay.style.display = 'block';
+  startBtn.textContent = 'Play Again';
+}
+
+function gameOver() {
+  gameRunning = false;
+  if (music) music.pause();
+  titleEl.textContent = 'Game Over';
+  messageEl.textContent = 'You hit too many cars. Try again!';
+  overlay.style.display = 'block';
+  startBtn.textContent = 'Restart';
+}
+
+function startGame() {
+  gameRunning = true;
+  level = 1;
+  daisiesCollected = 0;
+  lives = MAX_LIVES;
+  baseSpeed = 2.2;
+  objects = [];
+  startTime = performance.now();
+  lastSpeedIncrease = 0;
+  spinUntil = 0;
+  overlay.style.display = 'none';
+  lastFrame = performance.now();
+
+  if (music) {
+    music.currentTime = 0;
+    music.play().catch(() => {});
+  }
+
+  requestAnimationFrame(gameLoop);
+}
+
+startBtn.addEventListener('click', startGame);
+
+function gameLoop(now) {
+  if (!gameRunning) return;
+
+  const dt = (now - lastFrame) / 1000;
+  lastFrame = now;
+  elapsed = (now - startTime) / 1000;
+
+  if (elapsed - lastSpeedIncrease >= 30) {
+    baseSpeed += 0.7;
+    lastSpeedIncrease = elapsed;
+  }
+
+  updateKeyboard();
+
+  const spawnRate = Math.max(400, 900 - level * 150);
+  if (now - lastSpawn > spawnRate) {
+    spawn('daisy');
+    if (level >= 2 && Math.random() < 0.45) spawn('car');
+    if (level >= 3 && Math.random() < 0.12) spawn('lettuce');
+    lastSpawn = now;
+  }
+
+  for (let i = objects.length - 1; i >= 0; i--) {
+    const obj = objects[i];
+    obj.y += obj.speed * (1 + level * 0.15);
+
+    if (collides(tortoise, obj)) {
+      if (obj.type === 'daisy') {
+        daisiesCollected++;
+        objects.splice(i, 1);
+        if (daisiesCollected >= TARGET_DAISIES) levelUp();
+        continue;
+      } else if (obj.type === 'car') {
+        lives--;
+        objects.splice(i, 1);
+        if (lives <= 0) {
+          gameOver();
+          return;
+        }
+        continue;
+      } else if (obj.type === 'lettuce') {
+        spinUntil = now + 1800;
+        objects.splice(i, 1);
+        continue;
+      }
+    }
+
+    if (obj.y > canvas.height + 50) {
+      objects.splice(i, 1);
+    }
+  }
+
+  if (now < spinUntil) {
+    tortoise.angle += 0.25;
+  } else {
+    tortoise.angle *= 0.9;
+  }
+
+  // Draw background (stretched to fill)
+  if (bgImage.complete && bgImage.naturalWidth) {
+    ctx.drawImage(bgImage, 0, 0, canvas.width, canvas.height);
+  } else {
+    const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+    grad.addColorStop(0, '#87CEEB');
+    grad.addColorStop(1, '#98FB98');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+
+  // Boundary
+  ctx.strokeStyle = 'rgba(46,139,87,0.4)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(2, 2, canvas.width - 4, canvas.height - 4);
+
+  // Objects
+  ctx.font = '36px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const obj of objects) {
+    ctx.fillText(obj.emoji, obj.x + obj.w / 2, obj.y + obj.h / 2);
+  }
+
+  // Tortoise
+  ctx.save();
+  ctx.translate(tortoise.x + tortoise.w / 2, tortoise.y + tortoise.h / 2);
+  ctx.rotate(tortoise.angle);
+  ctx.font = '48px sans-serif';
+  const face = now < spinUntil ? '😊' : '🐢';
+  ctx.fillText(face, 0, 0);
+  ctx.restore();
+
+  // UI
+  const timeStr = elapsed.toFixed(1);
+  ui.innerHTML = `
+    Level: ${level}<br>
+    Daisies: ${daisiesCollected} / ${TARGET_DAISIES}<br>
+    Lives: ${'❤️'.repeat(lives)}<br>
+    Time: ${timeStr}s<br>
+    Speed: ${baseSpeed.toFixed(1)}
+  `;
+
+  requestAnimationFrame(gameLoop);
+}
+
+overlay.style.display = 'block';
+</script>
+</body>
+</html>
