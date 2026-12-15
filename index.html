@@ -79,8 +79,9 @@ const titleEl = document.getElementById('title');
 const messageEl = document.getElementById('message');
 const startBtn = document.getElementById('startBtn');
 
-const BACKGROUND_IMAGE_URL = 'background.jpg';   // ← fixed
-const MUSIC_URL            = 'audio.mp3';
+// Full raw URLs so they always load
+const BACKGROUND_IMAGE_URL = 'https://raw.githubusercontent.com/carlyreviewingbooks-lgtm/tobie-tortoise-dash/main/background.jpg';
+const MUSIC_URL            = 'https://raw.githubusercontent.com/carlyreviewingbooks-lgtm/tobie-tortoise-dash/main/audio.mp3';
 
 const TORTOISE_SIZE = 60;
 const DAISY_SIZE = 40;
@@ -105,6 +106,7 @@ let levelUpMessage = '';
 let levelUpMessageUntil = 0;
 
 const bgImage = new Image();
+bgImage.crossOrigin = 'anonymous';
 bgImage.src = BACKGROUND_IMAGE_URL;
 
 let music = null;
@@ -262,7 +264,6 @@ function gameLoop(now) {
     lastSpawn = now;
   }
 
-  // Fixed loop – break immediately after a level-up so we don't touch a cleared array
   for (let i = objects.length - 1; i >= 0; i--) {
     const obj = objects[i];
     if (!obj) continue;
@@ -275,7 +276,7 @@ function gameLoop(now) {
         objects.splice(i, 1);
         if (daisiesCollected >= TARGET_DAISIES) {
           levelUp();
-          break;          // ← important: stop the loop after clearing objects
+          break;   // stop the loop so we don't crash
         }
         continue;
       } else if (obj.type === 'car') {
@@ -322,7 +323,7 @@ function gameLoop(now) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   for (const obj of objects) {
-    ctx.fillText(obj.emoji, obj.x + obj.w / 2, obj.y + obj.h / 2);
+    if (obj) ctx.fillText(obj.emoji, obj.x + obj.w / 2, obj.y + obj.h / 2);
   }
 
   ctx.save();
